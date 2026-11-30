@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import {
   Calendar,
   CalendarX,
@@ -15,6 +17,11 @@ import {
 import { fetchGet } from '../api/client';
 import ImageLightbox from '../components/ImageLightbox';
 import Layout from '../components/Layout';
+import {
+  BlurTextReveal,
+  SpotlightCard,
+  prefersReducedMotion,
+} from '../components/motion/ReactBits';
 import { useLanguage } from '../context/LanguageContext';
 import { isActivityHidden, isRecentActivity, parseActivityImages } from '../utils/activities';
 
@@ -55,6 +62,7 @@ function classifyActivity(rawCat = '') {
 
 export default function ArchivePage() {
   const { t } = useLanguage();
+  const archiveScopeRef = useRef(null);
 
   const [activities, setActivities] = useState(() => {
     try {
@@ -149,6 +157,26 @@ export default function ArchivePage() {
     });
   }, [visibleActivities, currentCategory, searchQuery]);
 
+  useGSAP(
+    () => {
+      if (prefersReducedMotion() || loading || filteredActivities.length === 0) return;
+      gsap.fromTo(
+        '.js-archive-card',
+        { opacity: 0, y: 20, scale: 0.98 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.5,
+          stagger: 0.055,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+        }
+      );
+    },
+    { scope: archiveScopeRef, dependencies: [loading, currentCategory, filteredActivities.length] }
+  );
+
   function openEventModal(eventObj) {
     setSelectedEvent(eventObj);
     setModalImageIdx(0);
@@ -157,7 +185,10 @@ export default function ArchivePage() {
 
   return (
     <Layout footerKey="archive.footer">
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8">
+      <main
+        ref={archiveScopeRef}
+        className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8"
+      >
         {/* Banner & Filter Controls */}
         <div className="p-6 sm:p-8 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] space-y-5">
           <div className="max-w-2xl space-y-2">
@@ -166,7 +197,7 @@ export default function ArchivePage() {
               <span>{t('archive.badgePhoto')}</span>
             </span>
             <h2 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 leading-tight">
-              {t('archive.title')}
+              <BlurTextReveal text={t('archive.title')} delay={0.05} stagger={0.045} />
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {t('archive.desc')}
@@ -233,10 +264,10 @@ export default function ArchivePage() {
               const imgFailed = failedImages[idx];
 
               return (
-                <article
-                  key={`${act.title}-${idx}`}
-                  className="rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md overflow-hidden flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] group"
-                >
+                <SpotlightCard key={`${act.title}-${idx}`} className="js-archive-card rounded-3xl h-full">
+                  <article
+                    className="h-full rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md overflow-hidden flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] group"
+                  >
                   <div>
                     <div
                       onClick={() => {
@@ -333,6 +364,7 @@ export default function ArchivePage() {
                     </button>
                   </div>
                 </article>
+                </SpotlightCard>
               );
             })
           )}
@@ -358,7 +390,10 @@ export default function ArchivePage() {
           }}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-xl rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/95 dark:bg-[#0a0f1d] backdrop-blur-md p-6 sm:p-7 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+          <div
+            data-lenis-prevent
+            className="w-full max-w-xl rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/95 dark:bg-[#0a0f1d] backdrop-blur-md p-6 sm:p-7 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-gold-500/10 text-gold-600 dark:text-gold-400">
                 {selectedEvent.category}

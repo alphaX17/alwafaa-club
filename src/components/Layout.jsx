@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
+import { prefersReducedMotion } from './motion/ReactBits';
 import {
   BookOpen,
   Calendar,
@@ -40,8 +43,21 @@ export default function Layout({ children, footerKey = 'footer.tagline', maxWidt
   const [showPwaBanner, setShowPwaBanner] = useState(false);
 
   const langContainerRef = useRef(null);
+  const pageContentRef = useRef(null);
 
   const currentPath = location.pathname.replace(/\.html$/, '') || '/';
+
+  useGSAP(
+    () => {
+      if (prefersReducedMotion() || !pageContentRef.current) return;
+      gsap.fromTo(
+        pageContentRef.current,
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.42, ease: 'power2.out', clearProps: 'transform,opacity' }
+      );
+    },
+    { scope: pageContentRef, dependencies: [location.pathname] }
+  );
 
   // Close language dropdown when clicking outside
   useEffect(() => {
@@ -212,7 +228,9 @@ export default function Layout({ children, footerKey = 'footer.tagline', maxWidt
         </header>
 
         {/* Page Content */}
-        <div className={maxWidthClass === 'none' ? '' : ''}>{children}</div>
+        <div ref={pageContentRef} className={maxWidthClass === 'none' ? '' : ''}>
+          {children}
+        </div>
       </div>
 
       {/* Footer */}
@@ -257,7 +275,10 @@ export default function Layout({ children, footerKey = 'footer.tagline', maxWidt
             </button>
           </div>
 
-          <nav className="p-3.5 sm:p-4 space-y-1.5 overflow-y-auto max-h-[calc(100vh-210px)] custom-scrollbar">
+          <nav
+            data-lenis-prevent
+            className="p-3.5 sm:p-4 space-y-1.5 overflow-y-auto max-h-[calc(100vh-210px)] custom-scrollbar"
+          >
             <Link
               to="/"
               className={`sidebar-link flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs transition ${

@@ -381,7 +381,10 @@ export default function AIAssistant() {
             </div>
 
             {/* Messages */}
-            <div className="flex-1 p-3.5 sm:p-4 overflow-y-auto space-y-3 text-xs leading-relaxed custom-scrollbar">
+            <div
+              data-lenis-prevent
+              className="flex-1 p-3.5 sm:p-4 overflow-y-auto space-y-3 text-xs leading-relaxed custom-scrollbar"
+            >
               <div className="flex items-start gap-2 max-w-[90%]">
                 <div className="p-3.5 rounded-2xl rounded-tr-none bg-slate-100 dark:bg-[#131e3a] text-slate-800 dark:text-slate-200 border border-slate-200/50 dark:border-slate-800 text-xs leading-relaxed">
                   {t('ai.greeting')}
@@ -422,6 +425,7 @@ export default function AIAssistant() {
             >
               <textarea
                 ref={inputRef}
+                data-lenis-prevent
                 rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}

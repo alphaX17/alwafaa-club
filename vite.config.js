@@ -7,5 +7,12 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          motion: ['gsap', '@gsap/react', 'lenis'],
+        },
+      },
+    },
   },
 });

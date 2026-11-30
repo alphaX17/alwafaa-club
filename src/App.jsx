@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import SmoothScrollProvider from './components/SmoothScrollProvider';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
@@ -34,7 +35,8 @@ export default function App() {
       <LanguageProvider>
         <ToastProvider>
           <HashRouter>
-            <Suspense fallback={<RouteFallback />}>
+            <SmoothScrollProvider>
+              <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/index.html" element={<Navigate to="/" replace />} />
@@ -96,7 +98,8 @@ export default function App() {
 
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </Suspense>
+              </Suspense>
+            </SmoothScrollProvider>
           </HashRouter>
         </ToastProvider>
       </LanguageProvider>
