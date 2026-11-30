@@ -7,6 +7,15 @@ function setGeminiApiKey() {
   }
 }
 
+function setImgbbApiKey() {
+  // قم بلصق مفتاح ImgBB هنا وتشغيل هذه الدالة مرة واحدة فقط لحفظه مشفراً في خادم جوجل
+  var keyToSave = "ضع_مفتاح_IMGBB_هنا";
+  if (keyToSave && keyToSave.indexOf("ضع_") === -1) {
+    PropertiesService.getScriptProperties().setProperty("IMGBB_API_KEY", keyToSave.trim());
+    Logger.log("تم حفظ مفتاح ImgBB بنجاح وأمان تام!");
+  }
+}
+
 // دالة فحص وتثبيت النموذج الصاروخي الأسرع من جيل Gemini 3
 function findFastestModel() {
   var apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
@@ -135,9 +144,19 @@ function doPost(e) {
     // 0.1 بوابة مساعد الذكاء الاصطناعي الأكاديمي والطلابي (Gemini AI Proxy)
     // =====================================================================
     if (data.action === "ask_ai") {
+      if (!checkRateLimit("AI_RPM_COUNT", 60, 60)) {
+        return createJsonResponse({
+          status: "error",
+          message: "تم بلوغ الحد الأقصى المؤقت للاستفسارات، يرجى المحاولة بعد دقيقة."
+        });
+      }
+
       var userPrompt = String(data.prompt || "").trim();
       if (!userPrompt) {
         return createJsonResponse({ status: "error", message: "الرجاء إدخال استفسار أكاديمي صالح." });
+      }
+      if (userPrompt.length > 2000) {
+        return createJsonResponse({ status: "error", message: "الاستفسار طويل جداً، يرجى الاختصار إلى 2000 حرف كحد أقصى." });
       }
 
       // جلب المفتاح بأمان وسرية من خصائص السكربت المشفرة في خوادم جوجل
@@ -150,17 +169,26 @@ function doPost(e) {
       }
       apiKey = apiKey.trim();
 
-      // بناء سياق وتاريخ المحادثة
-      var history = Array.isArray(data.history) ? data.history : [];
+      // بناء سياق وتاريخ المحادثة مع تنقية الحقول وتحديد الطول
+      var history = Array.isArray(data.history) ? data.history.slice(-8) : [];
       var contents = [];
 
       for (var h = 0; h < history.length; h++) {
         var item = history[h];
         if (item && item.role && item.parts && Array.isArray(item.parts)) {
-          contents.push({
-            role: item.role === "user" ? "user" : "model",
-            parts: item.parts
-          });
+          var safeParts = [];
+          for (var sp = 0; sp < Math.min(item.parts.length, 3); sp++) {
+            var pt = item.parts[sp];
+            if (pt && typeof pt.text === "string" && pt.text.trim() !== "") {
+              safeParts.push({ text: pt.text.trim().slice(0, 2000) });
+            }
+          }
+          if (safeParts.length > 0) {
+            contents.push({
+              role: item.role === "user" ? "user" : "model",
+              parts: safeParts
+            });
+          }
         }
       }
 
@@ -313,8 +341,16 @@ function doPost(e) {
         return createJsonResponse({ status: "error", message: "ورقة المشرفون غير موجودة في قاعدة البيانات" });
       }
 
-      var sId = String(data.studentId || "").trim().toLowerCase();
-      var pass = String(data.passcode || "").trim();
+      var sId = String(data.studentId || "").trim().toLowerCase().slice(0, 64);
+      var pass = String(data.passcode || "").trim().slice(0, 128);
+      if (!sId || !pass) {
+        return createJsonResponse({ status: "error", message: "يرجى إدخال رقم الملف الجامعي ورمز الدخول" });
+      }
+
+      // تقييد إجمالي لمحاولات الدخول لمنع إغراق الحسابات المتنوعة
+      if (!checkRateLimit("LOGIN_GLOBAL_MIN", 20, 60)) {
+        return createJsonResponse({ status: "error", message: "عدد محاولات الدخول مرتفع جداً حالياً، يرجى الانتظار دقيقة." });
+      }
 
       // تتبع محاولات التخمين الفاشلة (Brute-Force Protection: 5 محاولات كحد أقصى)
       var loginAttemptKey = "LOGIN_ATTEMPTS_" + sId;
@@ -400,6 +436,7 @@ function doPost(e) {
     // =====================================================================
     var adminActions = [
       "save_scholarship_status", "update_announcement",
+      "upload_activity_image",
       "add_guidance", "edit_guidance", "delete_guidance",
       "add_activity", "edit_activity", "delete_activity",
       "add_book", "edit_book", "delete_book", "approve_book_borrow", "return_book", "approve_book_donation", "delete_book_request",
@@ -411,6 +448,47 @@ function doPost(e) {
       var token = String(data.adminToken || "").trim();
       if (!isValidSessionToken(token)) {
         return createJsonResponse({ status: "unauthorized", message: "جلسة العمل منتهية أو غير مصرح بها." });
+      }
+    }
+
+    // =====================================================================
+    // 0.2 بوابة رفع صور الأنشطة عبر ImgBB بأمان (خلف توكن المشرف)
+    // =====================================================================
+    if (data.action === "upload_activity_image") {
+      var imgbbKey = PropertiesService.getScriptProperties().getProperty("IMGBB_API_KEY");
+      if (!imgbbKey || imgbbKey.trim() === "") {
+        return createJsonResponse({
+          status: "error",
+          message: "لم يتم ضبط مفتاح ImgBB في إعدادات السكربت (IMGBB_API_KEY). يرجى تشغيل دالة setImgbbApiKey مرة واحدة."
+        });
+      }
+      var rawB64 = String(data.imageBase64 || "").trim();
+      var cleanB64 = rawB64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, "");
+      if (!cleanB64) {
+        return createJsonResponse({ status: "error", message: "بيانات الصورة غير صالحة." });
+      }
+      if (cleanB64.length > 12000000) {
+        return createJsonResponse({ status: "error", message: "حجم الصورة كبير جداً." });
+      }
+
+      try {
+        var uploadResp = UrlFetchApp.fetch("https://api.imgbb.com/1/upload", {
+          method: "post",
+          payload: {
+            key: imgbbKey.trim(),
+            image: cleanB64
+          },
+          muteHttpExceptions: true
+        });
+        var uploadCode = uploadResp.getResponseCode();
+        var uploadJson = JSON.parse(uploadResp.getContentText() || "{}");
+        if (uploadCode === 200 && uploadJson.success && uploadJson.data && uploadJson.data.url) {
+          return createJsonResponse({ status: "success", url: uploadJson.data.url });
+        }
+        var errMsg = (uploadJson.error && uploadJson.error.message) ? uploadJson.error.message : ("HTTP " + uploadCode);
+        return createJsonResponse({ status: "error", message: "تعذر رفع الصورة (" + errMsg + ")" });
+      } catch (upErr) {
+        return createJsonResponse({ status: "error", message: "خطأ أثناء الاتصال بخدمة الصور." });
       }
     }
 
@@ -432,20 +510,24 @@ function doPost(e) {
         sheetAnn = ss.insertSheet("الإعلانات");
         sheetAnn.appendRow(["نص الإعلان", "نص الزر", "رابط الزر", "تفعيل"]);
       }
+      var safeAnnText = sanitizeSheetCell(data.text || "");
+      var safeBtnText = sanitizeSheetCell(data.btnText || "");
+      var safeBtnLink = sanitizeAnnouncementLink(data.btnLink);
+      var safeAnnActive = (String(data.active || "نعم").trim() === "لا") ? "لا" : "نعم";
       var vals = sheetAnn.getDataRange().getValues();
       if (vals.length < 2) {
         sheetAnn.appendRow([
-          data.text || "",
-          data.btnText || "",
-          data.btnLink || "scholarship.html",
-          data.active || "نعم"
+          safeAnnText,
+          safeBtnText,
+          safeBtnLink,
+          safeAnnActive
         ]);
       } else {
         sheetAnn.getRange(2, 1, 1, 4).setValues([[
-          data.text || "",
-          data.btnText || "",
-          data.btnLink || "scholarship.html",
-          data.active || "نعم"
+          safeAnnText,
+          safeBtnText,
+          safeBtnLink,
+          safeAnnActive
         ]]);
       }
       SpreadsheetApp.flush();
@@ -696,6 +778,12 @@ function doPost(e) {
     // 4. استمارات الطلاب الواردة من المنصة (متاحة للعموم مع الحماية والتعقيم)
     // =====================================================================
     if (data.formType === "book_borrow" || data.formType === "book_donate") {
+      var reqName = String(data.fullName || "").trim();
+      var reqPhone = String(data.phone || "").trim();
+      if (!reqName || !reqPhone) {
+        return createJsonResponse({ status: "error", message: "الاسم ورقم الهاتف حقول مطلوبة." });
+      }
+
       var sheetRequests = ss.getSheetByName("الكتب");
       if (!sheetRequests) return createJsonResponse({ status: "error", message: "ورقة الكتب غير موجودة" });
 
@@ -703,9 +791,9 @@ function doPost(e) {
       sheetRequests.appendRow([
         timestamp,
         typeLabel,
-        sanitizeSheetCell(data.fullName),
+        sanitizeSheetCell(reqName),
         sanitizeSheetCell(data.studentId),
-        sanitizeSheetCell(data.phone),
+        sanitizeSheetCell(reqPhone),
         sanitizeSheetCell(data.bookTitle)
       ]);
       SpreadsheetApp.flush();
@@ -713,6 +801,12 @@ function doPost(e) {
     }
 
     if (data.formType === "scholarship") {
+      var schName = String(data.fullName || "").trim();
+      var schPhone = String(data.phone || "").trim();
+      if (!schName || !schPhone) {
+        return createJsonResponse({ status: "error", message: "الاسم ورقم الهاتف حقول مطلوبة." });
+      }
+
       var currentSchStatus = PropertiesService.getScriptProperties().getProperty("SCHOLARSHIP_STATUS") || "open";
       if (currentSchStatus === "closed") {
         return createJsonResponse({ status: "error", message: "عذراً، تم إغلاق باب استقبال المنح رسمياً." });
@@ -1124,13 +1218,34 @@ function isValidSessionToken(token) {
   return false;
 }
 
-// دالة تعقيم خلايا الجداول ضد هجمات Formula / CSV Injection
+// دالة تعقيم خلايا الجداول ضد هجمات Formula / CSV Injection مع تقييد الطول
 function sanitizeSheetCell(val) {
   if (val === null || val === undefined) return "";
-  var str = String(val).trim();
-  // إبطال مفعول صيغ ومعادلات الجداول الخطرة (=, +, -, @)
-  if (/^[=+\-@]/.test(str)) {
+  var str = String(val).trim().slice(0, 1500);
+  // إبطال مفعول صيغ ومعادلات الجداول الخطرة (=, +, -, @, Tab, CR)
+  if (/^[\s\t\r]*[=+\-@]/.test(str)) {
     return "'" + str;
   }
   return str;
+}
+
+function sanitizeAnnouncementLink(rawLink) {
+  var allowedPages = [
+    "scholarship.html", "books.html", "resources.html",
+    "archive.html", "faculty.html", "guidance.html", "index.html"
+  ];
+  var link = String(rawLink || "").trim();
+  if (allowedPages.indexOf(link) !== -1) return link;
+  if (/^https:\/\/[^\s<>"']+$/i.test(link)) return link;
+  return "scholarship.html";
+}
+
+function checkRateLimit(cacheKey, maxCount, windowSeconds) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var current = parseInt(cache.get(cacheKey) || "0", 10);
+    if (current >= maxCount) return false;
+    cache.put(cacheKey, String(current + 1), windowSeconds);
+  } catch (e) {}
+  return true;
 }

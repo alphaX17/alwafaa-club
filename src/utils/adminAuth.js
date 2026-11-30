@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { postAction, verifyAdminToken } from '../api/client';
+import { useToast } from '../context/ToastContext';
+
+export const ADMIN_SESSION_KEY = 'nadi_admin_session';
+export const ADMIN_TOKEN_KEY = 'nadi_admin_token';
+
+export function getAdminSession() {
+  try {
+    const adminName = sessionStorage.getItem(ADMIN_SESSION_KEY) || '';
+    const token = sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+    if (!adminName || !token) return null;
+    return { adminName, token };
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminSession(adminName, token) {
+  try {
+    sessionStorage.setItem(ADMIN_SESSION_KEY, adminName || 'مشرف معتمد');
+    if (token) {
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    }
+  } catch {}
+}
+
+export function clearAdminSession() {
+  try {
+    sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {}
+}
+
+export async function logoutAdminSession() {
+  let token = '';
+  try {
+    token = sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+  } catch {}
+  clearAdminSession();
+  if (token) {
+    try {
+      await postAction({ action: 'admin_logout', adminToken: token });
+    } catch {}
+  }
+}
+
+/**
+ * Auth guard hook for protected admin subpages.
+ * Redirects immediately to /admin if missing session, and verifies token with backend.
+ */
+export function useAdminGuard() {
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+  const [session, setSession] = useState(getAdminSession);
+
+  const handleUnauthorized = useCallback(
+    (msg = 'جلسة العمل غير مصرح بها أو منتهية، يرجى إعادة تسجيل الدخول.') => {
+      logoutAdminSession();
+      setSession(null);
+      showToast(msg, 'error');
+      navigate('/admin', { replace: true });
+    },
+    [navigate, showToast]
+  );
+
+  useEffect(() => {
+    const current = getAdminSession();
+    if (!current) {
+      clearAdminSession();
+      navigate('/admin', { replace: true });
+      return undefined;
+    }
+
+    let active = true;
+    verifyAdminToken(current.token).then((valid) => {
+      if (!active) return;
+      if (valid === false) {
+        handleUnauthorized('انتهت صلاحية جلسة العمل، يرجى تسجيل الدخول مجدداً.');
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [navigate, handleUnauthorized]);
+
+  return {
+    isAuthenticated: Boolean(session),
+    adminName: session?.adminName || '',
+    token: session?.token || '',
+    handleUnauthorized,
+  };
+}
