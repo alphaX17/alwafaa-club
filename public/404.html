@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>نادي الوفاء | جاري التحويل...</title>
+    <script>
+      (function () {
+        var l = window.location;
+        var legacyRoutes = {
+          'admin-announcement.html': 'admin/announcement',
+          'admin-activities.html': 'admin/activities',
+          'admin-resources.html': 'admin/resources',
+          'admin-guidance.html': 'admin/guidance',
+          'admin-faculty.html': 'admin/faculty',
+          'admin-books.html': 'admin/books',
+          'admin/announcement': 'admin/announcement',
+          'admin/activities': 'admin/activities',
+          'admin/resources': 'admin/resources',
+          'admin/guidance': 'admin/guidance',
+          'admin/faculty': 'admin/faculty',
+          'admin/books': 'admin/books',
+          'scholarship.html': 'scholarship',
+          'resources.html': 'resources',
+          'guidance.html': 'guidance',
+          'faculty.html': 'faculty',
+          'archive.html': 'archive',
+          'books.html': 'books',
+          'index.html': '',
+          'admin.html': 'admin',
+          'scholarship': 'scholarship',
+          'resources': 'resources',
+          'guidance': 'guidance',
+          'faculty': 'faculty',
+          'archive': 'archive',
+          'books': 'books',
+          'admin': 'admin'
+        };
+
+        var trimmed = l.pathname.length > 1 ? l.pathname.replace(/\/+$/, '') : l.pathname;
+        var keys = Object.keys(legacyRoutes).sort(function (a, b) {
+          return b.length - a.length;
+        });
+
+        var basePath = null;
+        var route = '';
+        for (var i = 0; i < keys.length; i++) {
+          var key = keys[i];
+          var suffix = '/' + key;
+          if (trimmed.toLowerCase().slice(-suffix.length) === suffix) {
+            basePath = trimmed.slice(0, trimmed.length - key.length);
+            route = legacyRoutes[key];
+            break;
+          }
+        }
+
+        if (basePath === null) {
+          var parts = trimmed.split('/').filter(Boolean);
+          basePath = parts.length > 0 && parts[0].toLowerCase() === 'alwafaa-club'
+            ? '/' + parts[0] + '/'
+            : '/';
+          route = '';
+        }
+
+        var target = l.origin + basePath + '#/' + route + (l.search || '');
+        l.replace(target);
+      })();
+    </script>
+  </head>
+  <body style="font-family: system-ui, sans-serif; background: #070b14; color: #f8fafc; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0;">
+    <p>جاري تحويلك إلى الصفحة المطلوبة في نادي الوفاء...</p>
+  </body>
+</html>
