@@ -19,16 +19,18 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { fetchGet, postAction } from '../../api/client';
+import { postAction } from '../../api/client';
 import AdminDeleteModal from '../../components/AdminDeleteModal';
 import AdminLayout from '../../components/AdminLayout';
 import { useToast } from '../../context/ToastContext';
 import { isActivityFeatured, isActivityHidden, parseActivityImages } from '../../utils/activities';
 import { useAdminGuard } from '../../utils/adminAuth';
-import { sanitizeExternalUrl } from '../../utils/security';
+import { cleanDirectImageUrl, sanitizeExternalUrl } from '../../utils/security';
 
 const ACTIVITIES_CACHE_KEY = 'nadi_activities_cache';
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif)$/i;
 
 const ACTIVITY_CATEGORIES = [
   { value: 'ورشة عمل تدريبية', label: 'ورشة عمل تدريبية (Workshop)', shortLabel: 'ورش عمل' },
@@ -180,7 +182,15 @@ function ImageUploader({
   const [uploadingSlots, setUploadingSlots] = useState([]);
 
   async function processFiles(fileList) {
-    const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+    const rawFiles = Array.from(fileList || []);
+    if (rawFiles.length === 0) return;
+
+    const files = rawFiles.filter(
+      (f) => ALLOWED_IMAGE_MIME_TYPES.has(f.type) && ALLOWED_IMAGE_EXT_RE.test(f.name || '')
+    );
+    if (files.length < rawFiles.length) {
+      showToast('يُسمح فقط برفع صور بصيغة JPG أو PNG أو WebP أو GIF (يُمنع SVG والملفات الأخرى).', 'error');
+    }
     if (files.length === 0) return;
 
     for (const file of files) {
@@ -199,9 +209,10 @@ function ImageUploader({
           onUnauthorized?.();
           return;
         }
-        if (res?.status === 'success' && res?.url) {
+        const safeUrl = cleanDirectImageUrl(res?.url);
+        if (res?.status === 'success' && safeUrl) {
           setUploadingSlots((prev) => prev.filter((s) => s.id !== slotId));
-          setImages((prev) => [...prev, res.url]);
+          setImages((prev) => [...prev, safeUrl]);
         } else {
           showToast(res?.message || 'فشل رفع الصورة عبر الخادم.', 'error');
           throw new Error('UPLOAD_FAILED');
@@ -277,7 +288,7 @@ function ImageUploader({
           ref={inputRef}
           type="file"
           multiple
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           onChange={(e) => {
             processFiles(e.target.files);
@@ -393,9 +404,14 @@ export default function AdminActivitiesPage() {
   const [deleteTarget, setDeleteTarget] = useState(null); // { index, title }
 
   const fetchActivities = useCallback(async () => {
+    if (!token) return;
     setLoading(true);
     try {
-      const data = await fetchGet({ req: 'activities' });
+      const data = await postAction({ action: 'get_admin_activities', adminToken: token });
+      if (data?.status === 'unauthorized') {
+        handleUnauthorized();
+        return;
+      }
       if (Array.isArray(data?.activities)) {
         const clean = data.activities.filter((item) => {
           const title = item['العنوان'] || item['عنوان النشاط'] || item.title || '';
@@ -409,7 +425,7 @@ export default function AdminActivitiesPage() {
     } catch {} finally {
       setLoading(false);
     }
-  }, []);
+  }, [token, handleUnauthorized]);
 
   useEffect(() => {
     if (!isAuthenticated) return;

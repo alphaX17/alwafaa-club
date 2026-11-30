@@ -47,7 +47,7 @@ export async function postAction(payload, { readResponse = true } = {}) {
 export async function verifyAdminToken(token) {
   if (!token) return false;
   try {
-    const data = await fetchGet({ req: 'verify_token', token });
+    const data = await postAction({ action: 'verify_token', adminToken: token });
     return Boolean(data && data.valid === true);
   } catch {
     return null; // network failure

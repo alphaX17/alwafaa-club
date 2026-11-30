@@ -16,7 +16,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { fetchGet, postAction, verifyAdminToken } from '../../api/client';
+import { postAction, verifyAdminToken } from '../../api/client';
 import AdminLayout from '../../components/AdminLayout';
 import {
   clearAdminSession,
@@ -113,8 +113,13 @@ export default function AdminHubPage() {
       }
 
       try {
-        const data = await fetchGet({ req: 'notifications', adminToken: session.token });
+        const data = await postAction({ action: 'get_admin_notifications', adminToken: session.token });
         if (!active || !data) return;
+        if (data.status === 'unauthorized') {
+          clearAdminSession();
+          setSession(null);
+          return;
+        }
 
         const items = [];
         if (Array.isArray(data.bookRequests) && data.bookRequests.length > 0) {

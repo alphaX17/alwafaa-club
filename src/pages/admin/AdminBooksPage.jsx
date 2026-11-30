@@ -20,11 +20,11 @@ import { fetchGet, postAction } from '../../api/client';
 import AdminDeleteModal from '../../components/AdminDeleteModal';
 import AdminLayout from '../../components/AdminLayout';
 import { useToast } from '../../context/ToastContext';
-import { useAdminGuard } from '../../utils/adminAuth';
+import { ADMIN_LOANS_CACHE_KEY, useAdminGuard } from '../../utils/adminAuth';
 import { getDirectWhatsAppUrl } from '../../utils/security';
 
 const AVAIL_CACHE_KEY = 'nadi_avail_books_cache';
-const LOANS_CACHE_KEY = 'nadi_loans_cache';
+const LOANS_CACHE_KEY = ADMIN_LOANS_CACHE_KEY;
 const BELL_DISMISSED_KEY = 'nadi_bell_dismissed_count';
 
 const COLLEGE_OPTIONS = [
@@ -69,9 +69,9 @@ function parseDonationInfo(rawText = '') {
   return { title, college, desc };
 }
 
-function readCached(key) {
+function readCached(key, storage = localStorage) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = storage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -86,7 +86,7 @@ export default function AdminBooksPage() {
 
   const [tab, setTab] = useState('add');
   const [availBooks, setAvailBooks] = useState(() => readCached(AVAIL_CACHE_KEY));
-  const [loanedBooks, setLoanedBooks] = useState(() => readCached(LOANS_CACHE_KEY));
+  const [loanedBooks, setLoanedBooks] = useState(() => readCached(LOANS_CACHE_KEY, sessionStorage));
   const [requests, setRequests] = useState([]);
 
   const [dismissedCount, setDismissedCount] = useState(() => {
@@ -133,7 +133,7 @@ export default function AdminBooksPage() {
   const fetchLoaned = useCallback(async () => {
     if (!token) return;
     try {
-      const data = await fetchGet({ req: 'loanedBooks', adminToken: token });
+      const data = await postAction({ action: 'get_loaned_books', adminToken: token });
       if (data?.status === 'unauthorized') {
         handleUnauthorized();
         return;
@@ -141,7 +141,8 @@ export default function AdminBooksPage() {
       if (Array.isArray(data?.loanedBooks)) {
         setLoanedBooks(data.loanedBooks);
         try {
-          localStorage.setItem(LOANS_CACHE_KEY, JSON.stringify(data.loanedBooks));
+          sessionStorage.setItem(LOANS_CACHE_KEY, JSON.stringify(data.loanedBooks));
+          localStorage.removeItem(LOANS_CACHE_KEY);
         } catch {}
       }
     } catch {}
@@ -150,7 +151,7 @@ export default function AdminBooksPage() {
   const fetchRequests = useCallback(async () => {
     if (!token) return;
     try {
-      const data = await fetchGet({ req: 'bookRequests', adminToken: token });
+      const data = await postAction({ action: 'get_book_requests', adminToken: token });
       if (data?.status === 'unauthorized') {
         handleUnauthorized();
         return;
@@ -340,7 +341,7 @@ export default function AdminBooksPage() {
     const nextLoans = loanedBooks.filter((_, i) => i !== index);
     setLoanedBooks(nextLoans);
     try {
-      localStorage.setItem(LOANS_CACHE_KEY, JSON.stringify(nextLoans));
+      sessionStorage.setItem(LOANS_CACHE_KEY, JSON.stringify(nextLoans));
     } catch {}
 
     const nextAvail = [
@@ -408,7 +409,7 @@ export default function AdminBooksPage() {
     ];
     setLoanedBooks(nextLoans);
     try {
-      localStorage.setItem(LOANS_CACHE_KEY, JSON.stringify(nextLoans));
+      sessionStorage.setItem(LOANS_CACHE_KEY, JSON.stringify(nextLoans));
     } catch {}
 
     setRequests((prev) => prev.filter((_, i) => i !== index));

@@ -198,22 +198,6 @@ export default function AdminGuidancePage() {
       }
     } catch {}
 
-    if (!saveSuccess && token) {
-      try {
-        const fallbackData = await fetchGet({
-          req: 'scholarship_status',
-          status: nextStatus,
-          adminToken: token,
-        });
-        if (
-          fallbackData &&
-          (fallbackData.status === 'success' || fallbackData.scholarshipStatus === nextStatus)
-        ) {
-          saveSuccess = true;
-        }
-      } catch {}
-    }
-
     setScholarshipUpdating(false);
     if (saveSuccess) {
       showToast(

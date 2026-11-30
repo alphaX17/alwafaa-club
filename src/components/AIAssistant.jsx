@@ -6,6 +6,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { sanitizeExternalUrl, toInternalRoute } from '../utils/security';
 
 const MAX_SESSION_QUESTIONS = 12;
+const MAX_PROMPT_CHARS = 600;
 const QUOTA_WINDOW_MS = 60 * 60 * 1000;
 const QUOTA_STORAGE_KEY = 'nadi_ai_session_quota';
 
@@ -221,6 +222,17 @@ export default function AIAssistant() {
     e.preventDefault();
     const userPrompt = input.trim();
     if (!userPrompt || isBusy) return;
+    if (userPrompt.length > MAX_PROMPT_CHARS) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          isUser: false,
+          text: `الاستفسار طويل جداً، يرجى الاختصار إلى ${MAX_PROMPT_CHARS} حرف كحد أقصى.`,
+        },
+      ]);
+      return;
+    }
 
     setMessages((prev) => [...prev, { id: Date.now(), isUser: true, text: userPrompt }]);
     setInput('');
@@ -248,19 +260,19 @@ export default function AIAssistant() {
     const nextHistory = [
       ...historyRef.current,
       { role: 'user', parts: [{ text: userPrompt }] },
-    ].slice(-10);
+    ].slice(-4);
     historyRef.current = nextHistory;
 
     try {
       const data = await postAction({
         action: 'ask_ai',
         prompt: userPrompt,
-        history: nextHistory,
+        history: nextHistory.slice(0, -1),
       });
 
       if (data && data.status === 'success' && data.reply) {
         setMessages((prev) => [...prev, { id: Date.now() + 2, isUser: false, text: data.reply }]);
-        historyRef.current = [...nextHistory, { role: 'model', parts: [{ text: data.reply }] }].slice(-10);
+        historyRef.current = [...nextHistory, { role: 'model', parts: [{ text: data.reply }] }].slice(-4);
       } else {
         historyRef.current = nextHistory.slice(0, -1);
         const errMsg =
@@ -404,6 +416,7 @@ export default function AIAssistant() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                maxLength={MAX_PROMPT_CHARS}
                 disabled={isBusy}
                 placeholder={placeholderText}
                 required

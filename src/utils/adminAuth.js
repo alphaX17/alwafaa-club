@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 
 export const ADMIN_SESSION_KEY = 'nadi_admin_session';
 export const ADMIN_TOKEN_KEY = 'nadi_admin_token';
+export const ADMIN_LOANS_CACHE_KEY = 'nadi_loans_cache';
 
 export function getAdminSession() {
   try {
@@ -30,6 +31,8 @@ export function clearAdminSession() {
   try {
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
     sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    sessionStorage.removeItem(ADMIN_LOANS_CACHE_KEY);
+    localStorage.removeItem(ADMIN_LOANS_CACHE_KEY);
   } catch {}
 }
 
@@ -54,11 +57,13 @@ export function useAdminGuard() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [session, setSession] = useState(getAdminSession);
+  const [verified, setVerified] = useState(false);
 
   const handleUnauthorized = useCallback(
     (msg = 'جلسة العمل غير مصرح بها أو منتهية، يرجى إعادة تسجيل الدخول.') => {
       logoutAdminSession();
       setSession(null);
+      setVerified(false);
       showToast(msg, 'error');
       navigate('/admin', { replace: true });
     },
@@ -69,6 +74,7 @@ export function useAdminGuard() {
     const current = getAdminSession();
     if (!current) {
       clearAdminSession();
+      setVerified(false);
       navigate('/admin', { replace: true });
       return undefined;
     }
@@ -78,6 +84,8 @@ export function useAdminGuard() {
       if (!active) return;
       if (valid === false) {
         handleUnauthorized('انتهت صلاحية جلسة العمل، يرجى تسجيل الدخول مجدداً.');
+      } else {
+        setVerified(true);
       }
     });
 
@@ -87,7 +95,7 @@ export function useAdminGuard() {
   }, [navigate, handleUnauthorized]);
 
   return {
-    isAuthenticated: Boolean(session),
+    isAuthenticated: Boolean(session) && verified,
     adminName: session?.adminName || '',
     token: session?.token || '',
     handleUnauthorized,
