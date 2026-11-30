@@ -158,7 +158,8 @@ export default function AIAssistant() {
       if (currentFinal) {
         baseTranscript = `${baseTranscript ? `${baseTranscript.trim()} ` : ''}${currentFinal.trim()}`;
       }
-      setInput(`${baseTranscript}${interim ? ` ${interim}` : ''}`.trim());
+      const nextVoiceText = `${baseTranscript}${interim ? ` ${interim}` : ''}`.trim();
+      setInput(nextVoiceText.slice(0, MAX_PROMPT_CHARS));
     };
 
     rec.onerror = (e) => {
@@ -194,6 +195,14 @@ export default function AIAssistant() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isBusy]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+    el.scrollTop = el.scrollHeight;
+  }, [input, isOpen]);
 
   function stopVoice() {
     if (recognitionRef.current && isRecording) {
@@ -409,18 +418,24 @@ export default function AIAssistant() {
             {/* Input Form */}
             <form
               onSubmit={handleSubmit}
-              className="p-2 sm:p-2.5 bg-slate-50 dark:bg-[#080e1c] border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 sm:gap-2 shrink-0"
+              className="p-2 sm:p-2.5 bg-slate-50 dark:bg-[#080e1c] border-t border-slate-200 dark:border-slate-800 flex items-end gap-1.5 sm:gap-2 shrink-0"
             >
-              <input
+              <textarea
                 ref={inputRef}
-                type="text"
+                rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleSubmit(e);
+                  }
+                }}
                 maxLength={MAX_PROMPT_CHARS}
                 disabled={isBusy}
                 placeholder={placeholderText}
                 required
-                className="flex-1 text-base sm:text-xs p-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-gold-500 transition px-4"
+                className="flex-1 text-base sm:text-xs py-2.5 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-gold-500 transition resize-none leading-relaxed max-h-32 overflow-y-auto custom-scrollbar"
               />
 
               {speechSupported && (
