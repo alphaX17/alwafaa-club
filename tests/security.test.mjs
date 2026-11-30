@@ -281,7 +281,7 @@ test('Code.gs public forms enforce server-side rate limiting and reject oversize
   assert.match(throttled.message, /كبير/);
 });
 
-test('Code.gs ask_ai enforces 600-char limit, compact alternating history, maxOutputTokens=650, and RPM caps', () => {
+test('Code.gs ask_ai enforces 600-char limit, compact alternating history, minimal thinking, maxOutputTokens=1200, and RPM caps', () => {
   const gas = loadGasRuntime({
     properties: { GEMINI_API_KEY: 'dummy-test-key' },
   });
@@ -303,7 +303,8 @@ test('Code.gs ask_ai enforces 600-char limit, compact alternating history, maxOu
   assert.equal(res.status, 'success');
 
   const sentPayload = JSON.parse(gas.fetchedCalls[0].opts.payload);
-  assert.equal(sentPayload.generationConfig.maxOutputTokens, 650);
+  assert.equal(sentPayload.generationConfig.maxOutputTokens, 1200);
+  assert.equal(sentPayload.generationConfig.thinkingConfig.thinkingLevel, 'minimal');
   assert.ok(sentPayload.contents.length <= 5);
   assert.equal(sentPayload.contents[0].role, 'user');
   assert.equal(sentPayload.contents.at(-1).parts[0].text, 'ما هو الحد الأدنى للساعات؟');
