@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { fetchGet, postAction } from '../api/client';
 import Layout from '../components/Layout';
+import {
+  BlurTextReveal,
+  SpotlightCard,
+  useCardStagger,
+} from '../components/motion/ReactBits';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 
@@ -135,6 +140,7 @@ export default function BooksPage() {
   const { t } = useLanguage();
   const { showToast } = useToast();
   const location = useLocation();
+  const scopeRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState(() =>
     location.hash === '#donate' ? 'donate' : 'borrow'
@@ -390,8 +396,11 @@ export default function BooksPage() {
     }
   }
 
+  useCardStagger(scopeRef, '.js-book-card', [loading, activeTab, facultyFilter]);
+
   return (
     <Layout footerKey="books.footer">
+      <div ref={scopeRef}>
       {/* Top Tab Switcher (Borrow / Donate) */}
       <div className="flex justify-center mb-6 sm:mb-8 px-2 sm:px-0">
         <div className="inline-flex items-center p-1 sm:p-1.5 rounded-full border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-[#0b1222] backdrop-blur-md shadow-sm w-full max-w-sm sm:w-auto">
@@ -429,7 +438,7 @@ export default function BooksPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
               <div className="space-y-1">
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100">
-                  {t('books.borrowTitle')}
+                  <BlurTextReveal text={t('books.borrowTitle')} delay={0.04} stagger={0.04} />
                 </h1>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {t('books.borrowDesc')}
@@ -495,12 +504,13 @@ export default function BooksPage() {
               </div>
             ) : (
               filteredBooks.map((item) => (
-                <div
+                <SpotlightCard
                   key={`${item.idx}-${item.rawTitle}`}
-                  className={`p-6 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] ${
-                    item.isAvailable ? '' : 'opacity-70'
-                  }`}
+                  className={`js-book-card rounded-3xl h-full ${item.isAvailable ? '' : 'opacity-70'}`}
                 >
+                  <div
+                    className="h-full p-6 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]"
+                  >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       {item.isAvailable ? (
@@ -552,6 +562,7 @@ export default function BooksPage() {
                     )}
                   </div>
                 </div>
+                </SpotlightCard>
               ))
             )}
           </div>
@@ -762,7 +773,10 @@ export default function BooksPage() {
           }}
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/95 dark:bg-[#0a0f1d] backdrop-blur-md p-6 shadow-2xl space-y-4">
+          <div
+            data-lenis-prevent
+            className="w-full max-w-md rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/95 dark:bg-[#0a0f1d] backdrop-blur-md p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
@@ -868,6 +882,7 @@ export default function BooksPage() {
           </div>
         </div>
       )}
+      </div>
     </Layout>
   );
 }

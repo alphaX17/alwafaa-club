@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -13,6 +13,11 @@ import {
 } from 'lucide-react';
 import { fetchGet } from '../api/client';
 import Layout from '../components/Layout';
+import {
+  BlurTextReveal,
+  SpotlightCard,
+  useCardStagger,
+} from '../components/motion/ReactBits';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { sanitizeExternalUrl } from '../utils/security';
@@ -275,6 +280,7 @@ function localizeDisplayType(tStr, lang) {
 export default function ResourcesPage() {
   const { lang, t } = useLanguage();
   const { showToast } = useToast();
+  const scopeRef = useRef(null);
 
   const [resources, setResources] = useState(() => {
     try {
@@ -379,6 +385,8 @@ export default function ResourcesPage() {
     });
   }, [preparedResources, currentFilter, currentTerm, searchQuery]);
 
+  useCardStagger(scopeRef, '.js-resource-card', [loading, currentFilter, currentTerm]);
+
   async function handleCopyLink(safeLink, idx) {
     if (!safeLink) {
       showToast(t('resources.linkUnavailable'), 'error');
@@ -398,7 +406,7 @@ export default function ResourcesPage() {
 
   return (
     <Layout footerKey="resources.footer">
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main ref={scopeRef} className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* Banner + Search + Filters */}
         <div className="p-6 sm:p-8 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] space-y-4">
           <div className="max-w-2xl space-y-1.5">
@@ -407,7 +415,7 @@ export default function ResourcesPage() {
               <span>{t('resources.badge')}</span>
             </span>
             <h2 className="text-xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100 leading-tight">
-              {t('resources.title')}
+              <BlurTextReveal text={t('resources.title')} delay={0.04} stagger={0.04} />
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {t('resources.desc')}
@@ -522,10 +530,11 @@ export default function ResourcesPage() {
               const isCopied = copiedIdx === idx;
 
               return (
-                <div
+                <SpotlightCard
                   key={`${item.name}-${item.code}-${idx}`}
-                  className="rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md p-5 flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]"
+                  className="js-resource-card rounded-3xl h-full"
                 >
+                  <div className="h-full rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md p-5 flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -603,6 +612,7 @@ export default function ResourcesPage() {
                     </div>
                   </div>
                 </div>
+                </SpotlightCard>
               );
             })
           )}

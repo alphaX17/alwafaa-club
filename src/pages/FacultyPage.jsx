@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock, Copy, Mail, MapPin, Search, UserX } from 'lucide-react';
 import { fetchGet } from '../api/client';
 import Layout from '../components/Layout';
+import {
+  BlurTextReveal,
+  SpotlightCard,
+  useCardStagger,
+} from '../components/motion/ReactBits';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { extractOfficeAndHours } from '../utils/faculty';
@@ -549,6 +554,7 @@ export default function FacultyPage() {
   const [copiedId, setCopiedId] = useState(null);
 
   const copyTimerRef = useRef(null);
+  const scopeRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -661,14 +667,16 @@ export default function FacultyPage() {
     }
   }
 
+  useCardStagger(scopeRef, '.js-faculty-card', [loading, categoryFilter]);
+
   return (
     <Layout footerKey="faculty.footer">
-      <div className="space-y-6">
+      <div ref={scopeRef} className="space-y-6">
         {/* Header, Search & Faculty Filter Bar */}
         <div className="p-6 sm:p-8 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] space-y-4">
           <div className="space-y-1 mb-2">
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100">
-              {t('faculty.title')}
+              <BlurTextReveal text={t('faculty.title')} delay={0.04} stagger={0.04} />
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {t('faculty.desc')}
@@ -745,10 +753,11 @@ export default function FacultyPage() {
               const isCopied = copiedId === item.idx;
 
               return (
-                <div
+                <SpotlightCard
                   key={`${item.idx}-${item.name}`}
-                  className="p-6 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]"
+                  className="js-faculty-card rounded-3xl h-full"
                 >
+                  <div className="h-full p-6 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]">
                   <div>
                     <div className="flex items-center justify-between mb-2 gap-2">
                       <span className={`px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-bold ${item.badgeColor}`}>
@@ -839,6 +848,7 @@ export default function FacultyPage() {
                     </div>
                   </div>
                 </div>
+                </SpotlightCard>
               );
             })
           )}

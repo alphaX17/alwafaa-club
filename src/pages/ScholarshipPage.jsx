@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle, GraduationCap, Lock, Send, ShieldAlert, User } from 'lucide-react';
 import { fetchGet, postAction } from '../api/client';
 import Layout from '../components/Layout';
+import {
+  BlurTextReveal,
+  MagneticButton,
+  useCardStagger,
+} from '../components/motion/ReactBits';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 
@@ -123,6 +128,7 @@ export default function ScholarshipPage() {
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
   const successNoticeRef = useRef(null);
+  const scopeRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -223,11 +229,13 @@ export default function ScholarshipPage() {
     }
   }
 
+  useCardStagger(scopeRef, '.js-sch-card', []);
+
   return (
     <Layout footerKey="scholarship.footer" maxWidthClass="max-w-3xl">
-      <div className="space-y-6">
+      <div ref={scopeRef} className="space-y-6">
         {/* Header Card + Live Open/Closed Badge */}
-        <div className="p-6 sm:p-8 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] space-y-4">
+        <div className="js-sch-card p-6 sm:p-8 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-500 text-xs font-bold shadow-sm shadow-amber-500/10">
@@ -235,7 +243,7 @@ export default function ScholarshipPage() {
                 <span>{t('scholarship.badge')}</span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100">
-                {t('scholarship.title')}
+                <BlurTextReveal text={t('scholarship.title')} delay={0.04} stagger={0.04} />
               </h1>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
                 {t('scholarship.desc')}
@@ -278,7 +286,7 @@ export default function ScholarshipPage() {
         )}
 
         {/* Application Form Container */}
-        <div className="relative rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] overflow-hidden p-5 sm:p-8">
+        <div className="js-sch-card relative rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] overflow-hidden p-5 sm:p-8">
           {/* Closed Overlay */}
           {!isOpen && (
             <div className="absolute inset-0 z-30 bg-white/75 dark:bg-[#070b14]/85 backdrop-blur-[3px] rounded-3xl flex items-center justify-center p-4">
@@ -638,22 +646,24 @@ export default function ScholarshipPage() {
               </div>
 
               <div className="pt-2">
-                <button
-                  type="submit"
-                  className="w-full py-3.5 rounded-full bg-[#0d172a] hover:bg-slate-800 dark:bg-gold-500 dark:hover:bg-gold-600 text-white dark:text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-md hover:scale-[1.01] active:scale-95 cursor-pointer disabled:opacity-60"
-                >
-                  {submitting ? (
-                    <>
-                      <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                      <span>{t('scholarship.submitting')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      <span>{t('scholarship.btnSubmit')}</span>
-                    </>
-                  )}
-                </button>
+                <MagneticButton strength={0.18} className="w-full">
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 rounded-full bg-[#0d172a] hover:bg-slate-800 dark:bg-gold-500 dark:hover:bg-gold-600 text-white dark:text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-md hover:scale-[1.01] active:scale-95 cursor-pointer disabled:opacity-60"
+                  >
+                    {submitting ? (
+                      <>
+                        <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                        <span>{t('scholarship.submitting')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" />
+                        <span>{t('scholarship.btnSubmit')}</span>
+                      </>
+                    )}
+                  </button>
+                </MagneticButton>
               </div>
             </fieldset>
           </form>

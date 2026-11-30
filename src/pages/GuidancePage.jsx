@@ -11,6 +11,11 @@ import {
 } from 'lucide-react';
 import { fetchGet } from '../api/client';
 import Layout from '../components/Layout';
+import {
+  BlurTextReveal,
+  SpotlightCard,
+  useCardStagger,
+} from '../components/motion/ReactBits';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { getDirectWhatsAppUrl, sanitizeExternalUrl } from '../utils/security';
@@ -163,6 +168,7 @@ export default function GuidancePage() {
   const [copiedGroupIdx, setCopiedGroupIdx] = useState(null);
 
   const copyTimerRef = useRef(null);
+  const scopeRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -327,9 +333,11 @@ export default function GuidancePage() {
     }
   }
 
+  useCardStagger(scopeRef, '.js-guidance-card', [loading, groups.length, reps.length]);
+
   return (
     <Layout footerKey="guidance.footer">
-      <div className="space-y-8 sm:space-y-10">
+      <div ref={scopeRef} className="space-y-8 sm:space-y-10">
         {/* Hero Intro */}
         <div className="p-6 sm:p-8 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)] space-y-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-gold-500/10 text-gold-600 dark:text-gold-400 border border-gold-500/20 shadow-sm shadow-amber-500/10">
@@ -337,7 +345,7 @@ export default function GuidancePage() {
             <span>{t('guidance.badge')}</span>
           </span>
           <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 leading-tight">
-            {t('guidance.title')}
+            <BlurTextReveal text={t('guidance.title')} delay={0.04} stagger={0.04} />
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-3xl leading-relaxed">
             {t('guidance.desc')}
@@ -369,10 +377,11 @@ export default function GuidancePage() {
               groups.map((g) => {
                 const isCopied = copiedGroupIdx === g.idx;
                 return (
-                  <div
+                  <SpotlightCard
                     key={`${g.idx}-${g.name}`}
-                    className="p-6 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]"
+                    className="js-guidance-card rounded-3xl h-full"
                   >
+                    <div className="h-full p-6 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]">
                     <div className="space-y-2">
                       <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${g.badgeBg}`}>
                         {g.tag}
@@ -421,6 +430,7 @@ export default function GuidancePage() {
                       )}
                     </div>
                   </div>
+                  </SpotlightCard>
                 );
               })
             )}
@@ -450,10 +460,11 @@ export default function GuidancePage() {
               </div>
             ) : (
               reps.map((r) => (
-                <div
+                <SpotlightCard
                   key={`${r.idx}-${r.name}`}
-                  className="p-5 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]"
+                  className="js-guidance-card rounded-3xl h-full"
                 >
+                  <div className="h-full p-5 rounded-3xl border border-amber-900/10 dark:border-[#152033] bg-white/85 dark:bg-gradient-to-b dark:from-[#0a0f1d] dark:to-[#050811] backdrop-blur-md flex flex-col justify-between hover:border-gold-500/50 dark:hover:border-blue-500/40 hover:shadow-lg dark:hover:shadow-[0_12px_36px_rgba(0,0,0,0.5)] transition duration-200 shadow-[0_15px_40px_-15px_rgba(15,23,42,0.06)]">
                   <div className="space-y-1">
                     <span className={`text-[10px] font-bold ${r.tagColor}`}>{r.faculty}</span>
                     <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 line-clamp-1">
@@ -494,6 +505,7 @@ export default function GuidancePage() {
                     )}
                   </div>
                 </div>
+                </SpotlightCard>
               ))
             )}
           </div>

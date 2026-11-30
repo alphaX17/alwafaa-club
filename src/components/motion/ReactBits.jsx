@@ -8,6 +8,35 @@ export function prefersReducedMotion() {
 }
 
 /**
+ * Shared GSAP stagger entrance for card grids that gracefully caps total cascade duration.
+ */
+export function useCardStagger(scopeRef, selector, dependencies = []) {
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      const nodes = scopeRef.current?.querySelectorAll(selector);
+      if (!nodes || nodes.length === 0) return;
+
+      gsap.fromTo(
+        nodes,
+        { opacity: 0, y: 18, scale: 0.985 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.45,
+          stagger: nodes.length > 10 ? { amount: 0.35, from: 'start' } : 0.05,
+          ease: 'power3.out',
+          overwrite: 'auto',
+          clearProps: 'transform,opacity',
+        }
+      );
+    },
+    { scope: scopeRef, dependencies }
+  );
+}
+
+/**
  * React Bits SpotlightCard: subtle cursor-tracking ambient highlight preserving card theme colors.
  */
 export function SpotlightCard({
