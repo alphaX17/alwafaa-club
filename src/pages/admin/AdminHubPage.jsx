@@ -78,6 +78,8 @@ const HUB_SECTIONS = [
 
 export default function AdminHubPage() {
   const [session, setSession] = useState(getAdminSession);
+  const [sessionVerified, setSessionVerified] = useState(false);
+  const [verifyingSession, setVerifyingSession] = useState(() => Boolean(getAdminSession()?.token));
   const [studentId, setStudentId] = useState('');
   const [passcode, setPasscode] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -100,17 +102,35 @@ export default function AdminHubPage() {
   }, []);
 
   useEffect(() => {
-    if (!session?.token) return undefined;
+    if (!session?.token) {
+      setSessionVerified(false);
+      setVerifyingSession(false);
+      return undefined;
+    }
+    if (sessionVerified) {
+      setVerifyingSession(false);
+      return undefined;
+    }
     let active = true;
+    setVerifyingSession(true);
 
     async function verifyAndLoad() {
       const valid = await verifyAdminToken(session.token);
       if (!active) return;
-      if (valid === false) {
-        clearAdminSession();
-        setSession(null);
+      if (valid !== true) {
+        if (valid === false) {
+          clearAdminSession();
+          setSession(null);
+        } else {
+          setLoginError('تعذر التحقق من الجلسة مع السيرفر، يرجى التحقق من الاتصال والمحاولة مجدداً.');
+        }
+        setSessionVerified(false);
+        setVerifyingSession(false);
         return;
       }
+
+      setSessionVerified(true);
+      setVerifyingSession(false);
 
       try {
         const data = await postAction({ action: 'get_admin_notifications', adminToken: session.token });
@@ -118,6 +138,7 @@ export default function AdminHubPage() {
         if (data.status === 'unauthorized') {
           clearAdminSession();
           setSession(null);
+          setSessionVerified(false);
           return;
         }
 
@@ -151,7 +172,7 @@ export default function AdminHubPage() {
     return () => {
       active = false;
     };
-  }, [session?.token]);
+  }, [session?.token, sessionVerified]);
 
   async function handleLoginSubmit(e) {
     e.preventDefault();
@@ -169,6 +190,7 @@ export default function AdminHubPage() {
         const adminName = data.adminName || 'مشرف معتمد';
         const token = data.adminToken || '';
         setAdminSession(adminName, token);
+        setSessionVerified(true);
         setSession({ adminName, token });
         setStudentId('');
         setPasscode('');
@@ -185,11 +207,12 @@ export default function AdminHubPage() {
   async function handleConfirmLogout() {
     setLogoutModalOpen(false);
     await logoutAdminSession();
+    setSessionVerified(false);
     setSession(null);
     setNotifications([]);
   }
 
-  const headerActions = (
+  const headerActions = session && sessionVerified ? (
     <>
       <div className="relative" ref={notifRef}>
         <button
@@ -255,19 +278,17 @@ export default function AdminHubPage() {
         )}
       </div>
 
-      {session && (
-        <button
-          type="button"
-          onClick={() => setLogoutModalOpen(true)}
-          title="تسجيل الخروج"
-          className="flex items-center justify-center p-0 sm:px-3 sm:py-1.5 w-8 h-8 sm:w-auto sm:h-auto rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-600 hover:text-white text-rose-600 dark:text-rose-400 text-xs font-bold transition shrink-0 cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span className="hidden sm:inline mr-1.5">خروج</span>
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setLogoutModalOpen(true)}
+        title="تسجيل الخروج"
+        className="flex items-center justify-center p-0 sm:px-3 sm:py-1.5 w-8 h-8 sm:w-auto sm:h-auto rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-600 hover:text-white text-rose-600 dark:text-rose-400 text-xs font-bold transition shrink-0 cursor-pointer"
+      >
+        <LogOut className="w-4 h-4" />
+        <span className="hidden sm:inline mr-1.5">خروج</span>
+      </button>
     </>
-  );
+  ) : null;
 
   return (
     <AdminLayout
@@ -280,7 +301,12 @@ export default function AdminHubPage() {
       mainClassName="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 sm:py-8 flex items-center justify-center"
       headerActions={headerActions}
     >
-      {!session ? (
+      {verifyingSession ? (
+        <div className="py-12 flex flex-col items-center gap-3 text-xs text-slate-400">
+          <div className="w-8 h-8 rounded-full border-2 border-gold-500 border-t-transparent animate-spin" />
+          <span>جاري التحقق من صلاحية الجلسة...</span>
+        </div>
+      ) : !session || !sessionVerified ? (
         <div className="w-full max-w-md p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-clubNavy-borderDark bg-white dark:bg-clubNavy-cardDark shadow-xl space-y-6">
           <div className="text-center space-y-2">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center text-gold-500">

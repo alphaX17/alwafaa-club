@@ -169,7 +169,7 @@ function doPost(e) {
       }
       apiKey = apiKey.trim();
 
-      // بناء سياق وتاريخ المحادثة بشكل آمن ومقنّن لتقليل استهلاك التوكنز ومنع حقن الأدوار
+      // بناء سياق وتاريخ المحادثة بشكل آمن ومقنّن لمنع حقن أدوار المساعد (HMAC-verified)
       var contents = buildSafeAiContents(data.history, userPrompt);
 
       var systemInstructionText = "أنت مساعد AI الأكاديمي والطلابي الرسمي لمنصة نادي الوفاء في الجامعة اللبنانية الدولية (LIU) - فرع صور.\n" +
@@ -296,12 +296,14 @@ function doPost(e) {
       if (generatedText) {
         return createJsonResponse({
           status: "success",
-          reply: generatedText
+          reply: generatedText,
+          turnSig: signAiTurn(userPrompt, generatedText)
         });
       } else {
+        Logger.log("AI error: " + lastError);
         return createJsonResponse({
           status: "error",
-          message: "تعذر الاتصال بخدمة الذكاء الاصطناعي حالياً (" + lastError + "). يرجى إعادة المحاولة بعد لحظات."
+          message: "تعذر الاتصال بخدمة الذكاء الاصطناعي حالياً. يرجى إعادة المحاولة بعد لحظات."
         });
       }
     }
@@ -326,9 +328,12 @@ function doPost(e) {
         return createJsonResponse({ status: "error", message: "عدد محاولات الدخول مرتفع جداً حالياً، يرجى الانتظار دقيقة." });
       }
 
-      // تتبع محاولات التخمين الفاشلة (Brute-Force Protection: 5 محاولات كحد أقصى)
+      // تتبع محاولات التخمين الفاشلة (Brute-Force Protection: 5 محاولات كحد أقصى عبر LockService + Cache/Properties)
       var loginAttemptKey = "LOGIN_ATTEMPTS_" + sId;
-      var failedAttempts = getCachedCounter(loginAttemptKey);
+      var failedAttempts = getFailedLoginAttempts(loginAttemptKey, sId);
+      if (failedAttempts < 0) {
+        return createJsonResponse({ status: "error", message: "النظام مشغول حالياً، يرجى إعادة المحاولة بعد لحظات." });
+      }
       if (failedAttempts >= 5) {
         return createJsonResponse({ status: "error", message: "تم قفل الحساب مؤقتاً لمدة 15 دقيقة بسبب تكرار المحاولات الخاطئة." });
       }
@@ -365,7 +370,7 @@ function doPost(e) {
           }
 
           // تصفير عداد المحاولات الفاشلة عند تسجيل الدخول بنجاح
-          CacheService.getScriptCache().remove(loginAttemptKey);
+          clearFailedLoginAttempts(loginAttemptKey, sId);
 
           // تنظيف دوري ذاتي لأي جلسات قديمة منتهية (أكثر من 12 ساعة) لمنع تراكم الخصائص
           try {
@@ -405,7 +410,7 @@ function doPost(e) {
       }
 
       // زيادة عداد المحاولات الفاشلة بشكل ذري (LockService) مع صلاحية 15 دقيقة
-      incrementCachedCounter(loginAttemptKey, 900);
+      recordFailedLoginAttempt(loginAttemptKey, sId, 900);
       return createJsonResponse({ status: "error", message: "رقم الملف الجامعي أو رمز الدخول غير صحيح" });
     }
 
@@ -493,15 +498,20 @@ function doPost(e) {
         });
       }
       var reqFilename = String(data.filename || "").trim();
-      if (reqFilename && /\.(php\d*|phtml|svg|html?|xhtml|js|mjs|exe|bat|sh)$/i.test(reqFilename)) {
-        return createJsonResponse({ status: "error", message: "امتداد الملف غير مسموح به أمنياً." });
+      var dangerousExtRe = /\.(php\d*|phtml|svg|html?|xhtml|js|mjs|cjs|exe|bat|cmd|sh|ps1|asp|aspx|jsp|cgi|pl|py)(?:\.|$)/i;
+      if (!reqFilename || !/\.(jpe?g|png|webp|gif)$/i.test(reqFilename) || dangerousExtRe.test(reqFilename)) {
+        return createJsonResponse({ status: "error", message: "اسم الملف أو امتداده غير مسموح به أمنياً." });
       }
       var rawB64 = String(data.imageBase64 || "").trim();
       if (rawB64.indexOf("data:") === 0 && !/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(rawB64)) {
         return createJsonResponse({ status: "error", message: "نوع الصورة غير مدعوم (يُسمح بـ JPG/PNG/WebP/GIF فقط)." });
       }
-      var cleanB64 = rawB64.replace(/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i, "");
-      if (!cleanB64 || !/^[A-Za-z0-9+/=\r\n]+$/.test(cleanB64.slice(0, 256))) {
+      var cleanB64 = rawB64.replace(/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i, "").replace(/[\r\n\s]+/g, "");
+      if (
+        !cleanB64 ||
+        cleanB64.length % 4 !== 0 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanB64)
+      ) {
         return createJsonResponse({ status: "error", message: "بيانات الصورة غير صالحة." });
       }
       if (cleanB64.length > 12000000) {
@@ -533,12 +543,13 @@ function doPost(e) {
         var uploadCode = uploadResp.getResponseCode();
         var uploadJson = JSON.parse(uploadResp.getContentText() || "{}");
         var uploadedUrl = uploadJson && uploadJson.data ? sanitizeExternalHttpUrl(uploadJson.data.url) : "";
-        if (uploadCode === 200 && uploadJson.success && uploadedUrl) {
+        if (uploadCode === 200 && uploadJson.success && /^https:\/\/([a-z0-9-]+\.)?ibb\.co\//i.test(uploadedUrl)) {
           return createJsonResponse({ status: "success", url: uploadedUrl });
         }
-        var errMsg = (uploadJson.error && uploadJson.error.message) ? uploadJson.error.message : ("HTTP " + uploadCode);
-        return createJsonResponse({ status: "error", message: "تعذر رفع الصورة (" + errMsg + ")" });
+        Logger.log("ImgBB upload failed: HTTP " + uploadCode);
+        return createJsonResponse({ status: "error", message: "تعذر رفع الصورة إلى خادم الاستضافة." });
       } catch (upErr) {
+        Logger.log("ImgBB exception: " + upErr.toString());
         return createJsonResponse({ status: "error", message: "خطأ أثناء الاتصال بخدمة الصور." });
       }
     }
@@ -673,6 +684,9 @@ function doPost(e) {
             if (rowTitle === bookTitle) {
               collegeFound = valuesAvail[i][1] || collegeFound;
               var currentCopies = parseInt(valuesAvail[i][3] || "1", 10);
+              if (isNaN(currentCopies) || currentCopies < 1) {
+                return createJsonResponse({ status: "error", message: "لا توجد نسخ متوفرة حالياً من هذا الكتاب." });
+              }
               if (currentCopies > 1) {
                 sheetAvail.getRange(i + 1, 4).setValue(currentCopies - 1);
               } else {
@@ -713,18 +727,33 @@ function doPost(e) {
         var sheetAvail = ss.getSheetByName("الكتب_المتوفرة");
         var sheetLoans = ss.getSheetByName("الكتب_المستعارة");
         var bookTitle = String(data.bookTitle || "").trim().toLowerCase();
+        var reqStudentId = String(data.studentId || "").trim().toLowerCase();
+        var reqPhoneDigits = String(data.phone || "").replace(/\D/g, "");
         var bookCollege = "عام";
+        var loanDeleted = false;
 
         if (sheetLoans && bookTitle) {
           var valuesLoans = sheetLoans.getDataRange().getValues();
+          var hasBorrowerFilter = reqStudentId.length > 0 || reqPhoneDigits.length > 3;
           for (var i = 1; i < valuesLoans.length; i++) {
             var rowTitle = String(valuesLoans[i][0] || "").trim().toLowerCase();
-            if (rowTitle === bookTitle) {
-              bookCollege = valuesLoans[i][1] || "عام";
-              sheetLoans.deleteRow(i + 1);
-              break;
+            if (rowTitle !== bookTitle) continue;
+            if (hasBorrowerFilter) {
+              var rowPhoneDigits = String(valuesLoans[i][3] || "").replace(/\D/g, "");
+              var rowStudentId = String(valuesLoans[i][4] || "").trim().toLowerCase();
+              var matchesId = reqStudentId.length > 0 && rowStudentId === reqStudentId;
+              var matchesPhone = reqPhoneDigits.length > 3 && rowPhoneDigits === reqPhoneDigits;
+              if (!matchesId && !matchesPhone) continue;
             }
+            bookCollege = valuesLoans[i][1] || "عام";
+            sheetLoans.deleteRow(i + 1);
+            loanDeleted = true;
+            break;
           }
+        }
+
+        if (!loanDeleted) {
+          return createJsonResponse({ status: "error", message: "لم يتم العثور على سجل الإعارة المطابق للاسترداد." });
         }
 
         if (sheetAvail) {
@@ -1140,7 +1169,8 @@ function doPost(e) {
 
     return createJsonResponse({ status: "error", message: "إجراء غير معروف" });
   } catch (error) {
-    return createJsonResponse({ status: "error", message: error.toString() });
+    Logger.log("doPost error: " + error.toString());
+    return createJsonResponse({ status: "error", message: "حدث خطأ غير متوقع في الخادم." });
   }
 }
 
@@ -1180,7 +1210,8 @@ function doGet(e) {
       activities: getPublicActivitiesData(ss)
     });
   } catch (error) {
-    return createJsonResponse({ error: error.toString() });
+    Logger.log("doGet error: " + error.toString());
+    return createJsonResponse({ status: "error", message: "تعذر تحميل البيانات حالياً." });
   }
 }
 
@@ -1333,38 +1364,113 @@ function checkRateLimit(cacheKey, maxCount, windowSeconds) {
     var cache = CacheService.getScriptCache();
     var lock = LockService.getScriptLock();
     var hasLock = lock.tryLock(3000);
+    if (!hasLock) return false;
     try {
-      var current = parseInt(cache.get(cacheKey) || "0", 10);
-      if (current >= maxCount) return false;
-      cache.put(cacheKey, String(current + 1), windowSeconds);
+      var now = new Date().getTime();
+      var raw = cache.get(cacheKey);
+      var entry = null;
+      if (raw) {
+        try {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.c === "number" && typeof parsed.exp === "number") {
+            entry = parsed;
+          }
+        } catch (pe) {
+          var legacyCount = parseInt(raw, 10);
+          if (!isNaN(legacyCount)) {
+            entry = { c: legacyCount, exp: now + windowSeconds * 1000 };
+          }
+        }
+      }
+
+      if (!entry || now >= entry.exp) {
+        cache.put(cacheKey, JSON.stringify({ c: 1, exp: now + windowSeconds * 1000 }), windowSeconds);
+        return true;
+      }
+
+      if (entry.c >= maxCount) {
+        return false;
+      }
+
+      entry.c += 1;
+      var remSec = Math.max(1, Math.ceil((entry.exp - now) / 1000));
+      cache.put(cacheKey, JSON.stringify(entry), remSec);
       return true;
     } finally {
-      if (hasLock) lock.releaseLock();
+      lock.releaseLock();
     }
   } catch (e) {
-    return true;
+    Logger.log("checkRateLimit error: " + e.toString());
+    return false;
   }
 }
 
-function getCachedCounter(cacheKey) {
+function getLockoutPropKey(sId) {
+  return "LOCKOUT_" + sha256Hex(String(sId || "").trim().toLowerCase()).slice(0, 24);
+}
+
+function getFailedLoginAttempts(cacheKey, sId) {
   try {
-    return parseInt(CacheService.getScriptCache().get(cacheKey) || "0", 10) || 0;
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(3000)) return -1;
+    try {
+      var propKey = getLockoutPropKey(sId);
+      var rawProp = PropertiesService.getScriptProperties().getProperty(propKey);
+      if (rawProp) {
+        try {
+          var parsed = JSON.parse(rawProp);
+          var now = new Date().getTime();
+          if (parsed && typeof parsed.until === "number" && now < parsed.until) {
+            return parseInt(parsed.count || "0", 10) || 0;
+          }
+          PropertiesService.getScriptProperties().deleteProperty(propKey);
+          CacheService.getScriptCache().remove(cacheKey);
+          return 0;
+        } catch (pe) {
+          PropertiesService.getScriptProperties().deleteProperty(propKey);
+        }
+      }
+      return parseInt(CacheService.getScriptCache().get(cacheKey) || "0", 10) || 0;
+    } finally {
+      lock.releaseLock();
+    }
   } catch (e) {
-    return 0;
+    return -1;
   }
 }
 
-function incrementCachedCounter(cacheKey, ttlSeconds) {
+function recordFailedLoginAttempt(cacheKey, sId, ttlSeconds) {
   try {
     var cache = CacheService.getScriptCache();
     var lock = LockService.getScriptLock();
-    var hasLock = lock.tryLock(3000);
+    if (!lock.tryLock(3000)) return;
     try {
-      var current = parseInt(cache.get(cacheKey) || "0", 10) || 0;
-      cache.put(cacheKey, String(current + 1), ttlSeconds);
+      var now = new Date().getTime();
+      var propKey = getLockoutPropKey(sId);
+      var current = 0;
+      var rawProp = PropertiesService.getScriptProperties().getProperty(propKey);
+      if (rawProp) {
+        try {
+          var parsed = JSON.parse(rawProp);
+          if (parsed && typeof parsed.until === "number" && now < parsed.until) {
+            current = parseInt(parsed.count || "0", 10) || 0;
+          }
+        } catch (pe) {}
+      }
+      var nextCount = current + 1;
+      var until = now + ttlSeconds * 1000;
+      PropertiesService.getScriptProperties().setProperty(propKey, JSON.stringify({ count: nextCount, until: until }));
+      cache.put(cacheKey, String(nextCount), ttlSeconds);
     } finally {
-      if (hasLock) lock.releaseLock();
+      lock.releaseLock();
     }
+  } catch (e) {}
+}
+
+function clearFailedLoginAttempts(cacheKey, sId) {
+  try {
+    CacheService.getScriptCache().remove(cacheKey);
+    PropertiesService.getScriptProperties().deleteProperty(getLockoutPropKey(sId));
   } catch (e) {}
 }
 
@@ -1441,34 +1547,75 @@ function migrateAdminPasscodes() {
   Logger.log("تم تشفير " + migrated + " كلمة مرور بنجاح.");
 }
 
+function getAiHistorySecret() {
+  var props = PropertiesService.getScriptProperties();
+  var secret = props.getProperty("AI_HISTORY_SECRET");
+  if (!secret || String(secret).trim() === "") {
+    secret = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
+    try {
+      props.setProperty("AI_HISTORY_SECRET", secret);
+    } catch (e) {}
+  }
+  return String(secret);
+}
+
+function hmacSha256Hex(secret, message) {
+  var sigBytes = Utilities.computeHmacSha256Signature(String(message), String(secret), Utilities.Charset.UTF_8);
+  var out = [];
+  for (var i = 0; i < sigBytes.length; i++) {
+    var b = sigBytes[i];
+    if (b < 0) b += 256;
+    var hex = b.toString(16);
+    if (hex.length === 1) hex = "0" + hex;
+    out.push(hex);
+  }
+  return out.join("");
+}
+
+function signAiTurn(userText, modelText) {
+  var u = String(userText || "").trim().slice(0, 600);
+  var m = String(modelText || "").trim().slice(0, 2000);
+  return hmacSha256Hex(getAiHistorySecret(), u + "\n---\n" + m);
+}
+
 function buildSafeAiContents(rawHistory, userPrompt) {
   var history = Array.isArray(rawHistory) ? rawHistory.slice(-4) : [];
   var contents = [];
-  var lastRole = "";
 
-  for (var h = 0; h < history.length; h++) {
-    var item = history[h];
-    if (!item || !Array.isArray(item.parts) || item.parts.length === 0) continue;
-    var role = item.role === "user" ? "user" : "model";
-    if (role === lastRole) continue;
-    if (contents.length === 0 && role !== "user") continue;
+  for (var h = 0; h + 1 < history.length; h += 2) {
+    var userItem = history[h];
+    var modelItem = history[h + 1];
+    if (!userItem || userItem.role !== "user" || !Array.isArray(userItem.parts) || userItem.parts.length === 0) {
+      continue;
+    }
+    if (!modelItem || modelItem.role !== "model" || !Array.isArray(modelItem.parts) || modelItem.parts.length === 0) {
+      continue;
+    }
 
-    var firstPart = item.parts[0];
-    if (!firstPart || typeof firstPart.text !== "string") continue;
-    var maxTurnLen = role === "user" ? 500 : 400;
-    var cleanText = firstPart.text.trim().slice(0, maxTurnLen);
-    if (!cleanText) continue;
+    var userFirst = userItem.parts[0];
+    var modelFirst = modelItem.parts[0];
+    if (!userFirst || typeof userFirst.text !== "string" || !modelFirst || typeof modelFirst.text !== "string") {
+      continue;
+    }
+
+    var rawUser = userFirst.text.trim().slice(0, 600);
+    var rawModel = modelFirst.text.trim().slice(0, 2000);
+    if (!rawUser || !rawModel) continue;
+
+    // Reject forged or unsigned model turns from client history
+    var expectedSig = signAiTurn(rawUser, rawModel);
+    if (!constantTimeEqual(String(modelItem.sig || "").trim(), expectedSig)) {
+      continue;
+    }
 
     contents.push({
-      role: role,
-      parts: [{ text: cleanText }]
+      role: "user",
+      parts: [{ text: rawUser.slice(0, 500) }]
     });
-    lastRole = role;
-  }
-
-  // Ensure current prompt ends with a valid user turn without duplicate consecutive user turns
-  if (contents.length > 0 && contents[contents.length - 1].role === "user") {
-    contents.pop();
+    contents.push({
+      role: "model",
+      parts: [{ text: rawModel.slice(0, 400) }]
+    });
   }
 
   contents.push({
@@ -1516,7 +1663,7 @@ function detectImageFormatFromBytes(bytes) {
 
 function sanitizeExternalHttpUrl(rawUrl) {
   var str = String(rawUrl || "").trim();
-  if (/^https?:\/\/[^\s<>"']+$/i.test(str)) {
+  if (/^https:\/\/[^\s<>"']+$/i.test(str)) {
     return str;
   }
   return "";

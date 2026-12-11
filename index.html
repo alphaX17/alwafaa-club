@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self';"
+    />
     <title>نادي الوفاء | الجامعة اللبنانية الدولية في صور</title>
     <link rel="icon" type="image/png" href="/logo.png" />
 
@@ -18,23 +22,7 @@
     <link rel="apple-touch-icon" href="/logo.png" />
 
     <!-- Unified Anti-FOUC Language & Theme Sync -->
-    <script>
-      (function () {
-        try {
-          var savedLang = localStorage.getItem('clubLang') || 'ar';
-          var isRtl = savedLang === 'ar';
-          document.documentElement.setAttribute('lang', savedLang);
-          document.documentElement.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
-
-          var savedTheme = localStorage.getItem('clubTheme');
-          if (savedTheme === 'light') {
-            document.documentElement.classList.remove('dark');
-          } else {
-            document.documentElement.classList.add('dark');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="./theme-init.js"></script>
 
     <!-- Fonts: Tajawal (Arabic) + Inter (Latin) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

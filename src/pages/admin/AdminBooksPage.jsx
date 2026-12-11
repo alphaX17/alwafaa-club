@@ -337,6 +337,8 @@ export default function AdminBooksPage() {
 
     const bookTitle = target['عنوان الكتاب'] || '';
     const college = target['الكلية'] || 'عام';
+    const studentId = target['رقم ملف المستعير'] || '';
+    const phone = target['رقم هاتف المستعير'] || '';
 
     const nextLoans = loanedBooks.filter((_, i) => i !== index);
     setLoanedBooks(nextLoans);
@@ -363,6 +365,8 @@ export default function AdminBooksPage() {
         adminToken: token,
         action: 'return_book',
         bookTitle,
+        studentId,
+        phone,
       });
       if (resData?.status === 'unauthorized') {
         handleUnauthorized();

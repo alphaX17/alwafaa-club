@@ -281,7 +281,10 @@ export default function AIAssistant() {
 
       if (data && data.status === 'success' && data.reply) {
         setMessages((prev) => [...prev, { id: Date.now() + 2, isUser: false, text: data.reply }]);
-        historyRef.current = [...nextHistory, { role: 'model', parts: [{ text: data.reply }] }].slice(-4);
+        historyRef.current = [
+          ...nextHistory,
+          { role: 'model', parts: [{ text: data.reply }], sig: data.turnSig || '' },
+        ].slice(-4);
       } else {
         historyRef.current = nextHistory.slice(0, -1);
         const errMsg =

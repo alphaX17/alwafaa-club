@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 export const ADMIN_SESSION_KEY = 'nadi_admin_session';
 export const ADMIN_TOKEN_KEY = 'nadi_admin_token';
 export const ADMIN_LOANS_CACHE_KEY = 'nadi_loans_cache';
+export const ADMIN_ACTIVITIES_CACHE_KEY = 'nadi_admin_activities_cache';
 
 export function getAdminSession() {
   try {
@@ -32,7 +33,9 @@ export function clearAdminSession() {
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
     sessionStorage.removeItem(ADMIN_TOKEN_KEY);
     sessionStorage.removeItem(ADMIN_LOANS_CACHE_KEY);
+    sessionStorage.removeItem(ADMIN_ACTIVITIES_CACHE_KEY);
     localStorage.removeItem(ADMIN_LOANS_CACHE_KEY);
+    localStorage.removeItem('nadi_activities_cache');
   } catch {}
 }
 
@@ -82,10 +85,15 @@ export function useAdminGuard() {
     let active = true;
     verifyAdminToken(current.token).then((valid) => {
       if (!active) return;
-      if (valid === false) {
+      if (valid === true) {
+        setVerified(true);
+      } else if (valid === false) {
         handleUnauthorized('انتهت صلاحية جلسة العمل، يرجى تسجيل الدخول مجدداً.');
       } else {
-        setVerified(true);
+        // Fail-closed on network/verification failure: never render protected admin UI unverified
+        setVerified(false);
+        showToast('تعذر التحقق من صلاحية الجلسة مع السيرفر، يرجى المحاولة لاحقاً.', 'error');
+        navigate('/admin', { replace: true });
       }
     });
 

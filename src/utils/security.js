@@ -40,7 +40,7 @@ export function sanitizeUrl(rawUrl, { allowInternal = true, allowMailto = false 
 
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    if (parsed.protocol === 'https:') {
       return parsed.href;
     }
     if (allowMailto && parsed.protocol === 'mailto:') {
@@ -61,12 +61,12 @@ export function sanitizeExternalUrl(rawUrl) {
 }
 
 /**
- * Extract and validate an https/http image URL strictly (returns '' if invalid).
+ * Extract and validate an https image URL strictly (returns '' if invalid).
  */
 export function cleanDirectImageUrl(raw) {
   if (!raw) return '';
   const str = String(raw).trim();
-  const match = str.match(/https?:\/\/[^\s"'<>]+/);
+  const match = str.match(/https:\/\/[^\s"'<>]+/i);
   if (!match) return '';
   return sanitizeExternalUrl(match[0]) || '';
 }

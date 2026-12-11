@@ -24,10 +24,10 @@ import AdminDeleteModal from '../../components/AdminDeleteModal';
 import AdminLayout from '../../components/AdminLayout';
 import { useToast } from '../../context/ToastContext';
 import { isActivityFeatured, isActivityHidden, parseActivityImages } from '../../utils/activities';
-import { useAdminGuard } from '../../utils/adminAuth';
+import { ADMIN_ACTIVITIES_CACHE_KEY, useAdminGuard } from '../../utils/adminAuth';
 import { cleanDirectImageUrl, sanitizeExternalUrl } from '../../utils/security';
 
-const ACTIVITIES_CACHE_KEY = 'nadi_activities_cache';
+const ACTIVITIES_CACHE_KEY = ADMIN_ACTIVITIES_CACHE_KEY;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif)$/i;
@@ -133,7 +133,7 @@ function parseArabicDateToISO(dateString) {
 
 function readCachedActivities() {
   try {
-    const raw = localStorage.getItem(ACTIVITIES_CACHE_KEY);
+    const raw = sessionStorage.getItem(ACTIVITIES_CACHE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -419,7 +419,8 @@ export default function AdminActivitiesPage() {
         });
         setActivitiesList(clean);
         try {
-          localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(clean));
+          sessionStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(clean));
+          localStorage.removeItem('nadi_activities_cache');
         } catch {}
       }
     } catch {} finally {
@@ -500,7 +501,7 @@ export default function AdminActivitiesPage() {
     ];
     setActivitiesList(nextList);
     try {
-      localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
+      sessionStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
     } catch {}
 
     setAddForm(INITIAL_ACTIVITY_FORM);
@@ -539,7 +540,7 @@ export default function AdminActivitiesPage() {
     );
     setActivitiesList(nextList);
     try {
-      localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
+      sessionStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
     } catch {}
 
     try {
@@ -630,7 +631,7 @@ export default function AdminActivitiesPage() {
     );
     setActivitiesList(nextList);
     try {
-      localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
+      sessionStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
     } catch {}
 
     setEditTarget(null);
@@ -660,7 +661,7 @@ export default function AdminActivitiesPage() {
     const nextList = activitiesList.filter((_, i) => i !== index);
     setActivitiesList(nextList);
     try {
-      localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
+      sessionStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(nextList));
     } catch {}
 
     try {
